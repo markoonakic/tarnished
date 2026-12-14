@@ -6,9 +6,14 @@
 
 - Count cancelled interview rounds in the interview outcomes chart. The round form saves the outcome "cancelled", but the chart counted a "withdrew" value that is never saved, so cancelled rounds showed as Pending. The chart legend and help text now say Cancelled, in English and Serbian.
 
+### Changed
+
+- Update dependencies with published security advisories: axios 1.22.0, react-router-dom 7.18.7, litellm 1.106.12, aiohttp 3.14.5, filelock 4.5.3 and other indirect backend packages. Declared package ranges are unchanged.
+
 ### Added
 
 - Add a regression test that counts each saved round outcome once.
+- Make the audio gap test independent of the FFmpeg version.
 
 ## [0.3.14] - 2026-10-12
 
