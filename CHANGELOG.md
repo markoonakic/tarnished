@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.3.15] - 2026-12-14
+
+### Fixed
+
+- Count cancelled interview rounds in the interview outcomes chart. The round form saves the outcome "cancelled", but the chart counted a "withdrew" value that is never saved, so cancelled rounds showed as Pending. The chart legend and help text now say Cancelled, in English and Serbian.
+
+### Added
+
+- Add a regression test that counts each saved round outcome once.
+
 ## [0.3.14] - 2026-10-12
 
 ### Fixed
