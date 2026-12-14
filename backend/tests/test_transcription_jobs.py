@@ -1069,6 +1069,8 @@ async def test_container_origin_normalized_once_with_gap_and_delayed_track(
     from app.services.transcription_audio import inspect_audio, prepare_channel
 
     # Four seconds primary / three seconds secondary, 10-ms packets for exact gaps.
+    # The primary omits 1.0-1.5 s here; asetpts below restores the later times,
+    # which leaves a timestamp gap. (FFmpeg 8.0.1 aselect drops no audio frames.)
     for name, seconds, markers, amplitude in [
         ("primary", 4, (0.1, 2.0, 3.8), 8000),
         ("secondary", 3, (0.1, 1.5, 2.8), 12000),
@@ -1086,6 +1088,7 @@ async def test_container_origin_normalized_once_with_gap_and_delayed_track(
                         else 1000,
                     )
                     for i in range(seconds * 16000)
+                    if name == "secondary" or not 16000 <= i < 24000
                 )
             )
     source = tmp_path / "origins.mka"
@@ -1101,7 +1104,7 @@ async def test_container_origin_normalized_once_with_gap_and_delayed_track(
             "-i",
             str(tmp_path / "secondary.wav"),
             "-filter_complex",
-            f"[0:a]asetnsamples=n=160,aselect='not(between(t,1,1.499))',asetpts=PTS+({start_origin})/TB[a];"
+            f"[0:a]asetnsamples=n=160,asetpts='PTS+(if(gte(N,16000),0.5,0)+{start_origin})/TB'[a];"
             f"[1:a]asetnsamples=n=160,asetpts=PTS+({start_origin + 0.75})/TB[b]",
             "-map",
             "[a]",
