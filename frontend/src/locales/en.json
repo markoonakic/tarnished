@@ -516,7 +516,7 @@
   "Add completed interview rounds to see outcome analytics": "Add completed interview rounds to see outcome analytics",
   "Interview outcomes by round type": "Interview outcomes by round type",
   "About interview outcomes": "About interview outcomes",
-  "Each round type shows the number and percentage of passed, failed, pending and withdrawn rounds.": "Each round type shows the number and percentage of passed, failed, pending and withdrawn rounds.",
+  "Each round type shows the number and percentage of passed, failed, pending and cancelled rounds.": "Each round type shows the number and percentage of passed, failed, pending and cancelled rounds.",
   "<1 min": "<1 min",
   "Scheduled-to-completed days": "Scheduled-to-completed days",
   "Loading interview timeline...": "Loading interview timeline...",

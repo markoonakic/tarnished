@@ -180,7 +180,7 @@ async def get_interview_rounds_analytics(
     """
     Get interview rounds analytics data.
 
-    Returns funnel data (conversion rates), outcome data (Passed/Failed/Pending/Withdrew per round),
+    Returns funnel data (conversion rates), outcome data (Passed/Failed/Pending/Cancelled per round),
     timeline data (elapsed scheduled-to-completed days, not stage residence), and candidate progression data.
 
     Period options: 7d, 30d, 3m, all

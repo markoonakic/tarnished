@@ -516,7 +516,7 @@
   "Add completed interview rounds to see outcome analytics": "Dodajte završene krugove intervjua da vidite analizu ishoda",
   "Interview outcomes by round type": "Ishodi po tipu intervjua",
   "About interview outcomes": "O ishodima intervjua",
-  "Each round type shows the number and percentage of passed, failed, pending and withdrawn rounds.": "Za svaki tip prikazani su broj i procenat uspešnih, neuspešnih, povučenih krugova i krugova na čekanju.",
+  "Each round type shows the number and percentage of passed, failed, pending and cancelled rounds.": "Za svaki tip prikazani su broj i procenat uspešnih, neuspešnih, otkazanih krugova i krugova na čekanju.",
   "<1 min": "<1 min",
   "Scheduled-to-completed days": "Dana od zakazivanja do završetka",
   "Loading interview timeline...": "Učitavanje vremenskog pregleda intervjua...",
