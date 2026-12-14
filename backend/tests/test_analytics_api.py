@@ -107,6 +107,46 @@ class TestInterviewRoundsAnalytics:
         assert row["avg_days"] == 0  # Existing rounded field remains compatible.
         assert row["avg_hours"] == pytest.approx(minutes / 60)
 
+    async def test_outcomes_count_each_saved_round_outcome(
+        self, client, db, test_user, auth_headers, statuses, round_types
+    ):
+        app = Application(
+            user_id=test_user.id,
+            company="Outcome Co",
+            job_title="Engineer",
+            status_id=statuses["interviewing"].id,
+            applied_at=date.today() - timedelta(days=5),
+        )
+        db.add(app)
+        await db.flush()
+        start = datetime.now(UTC) - timedelta(days=2)
+        db.add_all(
+            [
+                Round(
+                    application_id=app.id,
+                    round_type_id=round_types["phone"].id,
+                    scheduled_at=start,
+                    completed_at=start + timedelta(hours=1),
+                    outcome=outcome,
+                )
+                for outcome in ["passed", "failed", "cancelled", None]
+            ]
+        )
+        await db.commit()
+        response = await client.get(
+            "/api/analytics/interview-rounds",
+            params={"period": "all"},
+            headers=auth_headers,
+        )
+        assert response.status_code == 200
+        row = response.json()["outcome_data"][0]
+        assert {k: row[k] for k in ("passed", "failed", "pending", "cancelled")} == {
+            "passed": 1,
+            "failed": 1,
+            "pending": 1,
+            "cancelled": 1,
+        }
+
     @pytest.mark.asyncio
     async def test_round_type_filter_limits_candidate_progress_to_matching_rounds(
         self,

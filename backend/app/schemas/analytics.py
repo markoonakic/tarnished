@@ -144,7 +144,7 @@ class OutcomeData(BaseModel):
     passed: int
     failed: int
     pending: int
-    withdrew: int
+    cancelled: int
 
 
 class TimelineData(BaseModel):

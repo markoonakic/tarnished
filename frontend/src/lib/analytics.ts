@@ -152,7 +152,7 @@ export interface OutcomeData {
   passed: number;
   failed: number;
   pending: number;
-  withdrew: number;
+  cancelled: number;
 }
 
 export interface TimelineData {

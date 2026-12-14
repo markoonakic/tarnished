@@ -42,7 +42,7 @@ export default function InterviewOutcomes({
     if (data.length === 0) return {};
 
     const totals = data.map(
-      (d) => d.passed + d.failed + d.pending + d.withdrew
+      (d) => d.passed + d.failed + d.pending + d.cancelled
     );
 
     return {
@@ -73,7 +73,7 @@ export default function InterviewOutcomes({
       },
       legend: {
         type: 'scroll',
-        data: [t('Passed'), t('Failed'), t('Pending'), t('Withdrawn')],
+        data: [t('Passed'), t('Failed'), t('Pending'), t('Cancelled')],
         top: 0,
         right: 0,
         textStyle: { color: colors.fg1 },
@@ -108,7 +108,7 @@ export default function InterviewOutcomes({
           ['passed', t('Passed'), colors.green],
           ['failed', t('Failed'), colors.red],
           ['pending', t('Pending'), colors.orange],
-          ['withdrew', t('Withdrawn'), colors.yellow],
+          ['cancelled', t('Cancelled'), colors.yellow],
         ] as const
       ).map(([key, name, color]) => ({
         name,
@@ -172,7 +172,7 @@ export default function InterviewOutcomes({
         <HelpTip label={t('About interview outcomes')}>
           <p>
             {t(
-              'Each round type shows the number and percentage of passed, failed, pending and withdrawn rounds.'
+              'Each round type shows the number and percentage of passed, failed, pending and cancelled rounds.'
             )}
           </p>
         </HelpTip>

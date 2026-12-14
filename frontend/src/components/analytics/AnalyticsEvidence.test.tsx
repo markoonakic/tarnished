@@ -350,12 +350,12 @@ it('shows short durations with precise values and keeps the axis name below the 
   ).toContain('25 min');
 });
 
-it('hides inside labels that do not fit their segments and keeps the Withdrawn display wording', async () => {
+it('hides inside labels that do not fit their segments and shows cancelled rounds', async () => {
   api.defaults.adapter = async (config) => ({
     data: {
       scope,
       outcome_data: [
-        { round: 'Final', passed: 1, failed: 4, pending: 0, withdrew: 1 },
+        { round: 'Final', passed: 1, failed: 4, pending: 0, cancelled: 1 },
       ],
     },
     status: 200,
@@ -367,7 +367,7 @@ it('hides inside labels that do not fit their segments and keeps the Withdrawn d
   await waitFor(() => expect(chart).toHaveBeenCalled());
   const option = chart.mock.lastCall![0].option;
   expect(chart.mock.lastCall![0].style.minWidth).toBe('36rem');
-  expect(option.legend.data).toContain('Withdrawn');
+  expect(option.legend.data).toContain('Cancelled');
   for (const series of option.series) {
     expect(
       series.labelLayout({ rect: { width: 20 }, labelRect: { width: 60 } })
@@ -383,7 +383,7 @@ it('hides inside labels that do not fit their segments and keeps the Withdrawn d
     option.tooltip.formatter([
       { name: 'Final', seriesName: 'Passed', value: 1 },
       { name: 'Final', seriesName: 'Failed', value: 4 },
-      { name: 'Final', seriesName: 'Withdrawn', value: 1 },
+      { name: 'Final', seriesName: 'Cancelled', value: 1 },
     ])
   ).toContain('Passed: 1 (17%)');
 });

@@ -620,7 +620,7 @@ async def get_interview_rounds_data(
         for name, keys in builtin_keys.items()
     }
     outcomes: dict[str, Counter] = defaultdict(
-        lambda: Counter(passed=0, failed=0, pending=0, withdrew=0)
+        lambda: Counter(passed=0, failed=0, pending=0, cancelled=0)
     )
     durations: dict[str, list[float]] = defaultdict(list)
     candidates: dict[str, dict[str, Any]] = {}

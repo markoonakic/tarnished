@@ -9,7 +9,7 @@ Use this guide to install and configure the Tarnished browser extension.
 ## Install the extension
 
 Use the Chrome or Firefox ZIP from
-[the v0.3.14 release](https://github.com/markoonakic/tarnished/releases/tag/v0.3.14).
+[the v0.3.15 release](https://github.com/markoonakic/tarnished/releases/tag/v0.3.15).
 There is no browser-store install path.
 
 1. Download and extract the ZIP for your browser.
