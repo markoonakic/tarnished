@@ -191,7 +191,7 @@ async def test_both_sdk_paths_send_same_scoped_schema_and_reject_wrong_subject(
                     text_settings(endpoint, protocol), sources, [], "PIPELINE"
                 )
             assert exc.value.category == "report_grounding"
-    assert len(calls) == 1
+    assert len(calls) == (1 if subject == "pipeline" else 2)
     request = calls[0][1]
     prompt = (
         request["instructions"]

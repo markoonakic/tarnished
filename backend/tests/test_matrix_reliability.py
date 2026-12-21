@@ -42,7 +42,8 @@ def test_provider_schema_requires_every_field_and_forbids_unknown_fields(scope):
     schema = output_schema(
         scope,
         citation_choices(
-            sources if scope not in ("PIPELINE", "APPLICATION") else [], scope
+            sources if scope not in ("PIPELINE", "APPLICATION", "INTERVIEW") else [],
+            scope,
         ),
     )
     Draft202012Validator.check_schema(schema)

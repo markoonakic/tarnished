@@ -1143,7 +1143,7 @@
   "error.report_provider_request": "The report service could not accept the request. Ask an administrator to check the report settings.",
   "error.report_provider_unavailable": "The report service is not available. Try again later. The service may charge for both attempts.",
   "error.report_provider_response_invalid": "The report service returned a response that could not be read. It was not saved. Try again.",
-  "error.report_provider_output_limit": "The report service stopped before it finished the report. The report was not saved. Try again.",
+  "error.report_provider_output_limit": "The AI service stopped before the answer was complete. The report was not saved. Try again or choose a model with a larger output limit.",
   "error.report_report_grounding": "The AI response could not be verified against your data, so it was not saved. Try again.",
   "error.report_unknown": "The report could not be completed. Try again. The service may charge for both attempts.",
   "Validating ZIP file...": "Validating ZIP file...",

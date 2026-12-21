@@ -711,7 +711,8 @@ async def test_actual_http_invalid_or_partial_output_never_claims_complete(
                 assert (
                     state["report"] is None and state["job"]["completed_sections"] == 0
                 )
-            assert len(calls) == (2 if case == "partial" else 1)
+            # Hostile output gets one repair; a 500 is retried twice before failing.
+            assert len(calls) == {"hostile": 2, "unknown": 1, "partial": 4}[case]
 
 
 async def test_document_resource_bounds_and_hostile_docx(tmp_path):

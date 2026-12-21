@@ -159,16 +159,22 @@ async def test_both_provider_paths_log_before_safe_failure(protocol, diagnostics
                     session_id=JOB_ID,
                 )
     assert error.value.category == "report_grounding"
-    assert len(calls) == 1
-    assert diagnostics == [
-        {
-            "rule": "reference.unknown_source",
-            "path": [],
-            "job_id": JOB_ID,
-            "scope": "APPLICATION",
-            "section_index": 0,
-        }
-    ]
+    assert len(calls) == 2
+    failed = {
+        "rule": "reference.unknown_source",
+        "path": [],
+        "job_id": JOB_ID,
+        "scope": "APPLICATION",
+        "section_index": 0,
+    }
+    repair = {
+        "rule": "reference.unknown_source",
+        "attempt": 2,
+        "job_id": JOB_ID,
+        "scope": "APPLICATION",
+        "section_index": 0,
+    }
+    assert diagnostics == [failed, repair, failed]
 
 
 @pytest.mark.parametrize("protocol", ["responses", "chat_completions"])
@@ -209,9 +215,10 @@ async def test_provider_parse_schema_and_coaching_sites(
                 session_id=JOB_ID,
             )
     assert error.value.category == category
-    assert len(calls) == 1
-    assert len(diagnostics) == 1
-    assert diagnostics[0]["rule"] == rule
+    assert len(calls) == 2  # One repair request.
+    assert len(diagnostics) == 3  # Failure, repair, failure.
+    assert diagnostics[0]["rule"] == diagnostics[1]["rule"] == rule
+    assert diagnostics[1]["attempt"] == 2
     assert SECRET not in json.dumps(diagnostics)
 
 

@@ -1143,7 +1143,7 @@
   "error.report_provider_request": "Servis za analizu nije prihvatio zahtev. Obratite se administratoru radi provere podešavanja.",
   "error.report_provider_unavailable": "Servis za analizu nije dostupan. Pokušajte kasnije. Servis može naplatiti oba pokušaja.",
   "error.report_provider_response_invalid": "Odgovor servisa za analizu nije čitljiv i nije sačuvan. Pokušajte ponovo.",
-  "error.report_provider_output_limit": "Servis se zaustavio pre završetka analize. Analiza nije sačuvana. Pokušajte ponovo.",
+  "error.report_provider_output_limit": "AI servis se zaustavio pre nego što je odgovor bio potpun. Analiza nije sačuvana. Pokušajte ponovo ili izaberite model sa većim ograničenjem izlaza.",
   "error.report_report_grounding": "AI odgovor nije moguće proveriti prema sačuvanim podacima, pa nije sačuvan. Pokušajte ponovo.",
   "error.report_unknown": "Analiza nije završena. Pokušajte ponovo. Servis može naplatiti oba pokušaja.",
   "Validating ZIP file...": "Provera ZIP datoteke...",

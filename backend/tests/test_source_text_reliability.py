@@ -497,4 +497,4 @@ async def test_partial_extraction_transports_do_not_retry_or_accept_provider_cou
             await text.analyze_section(
                 text_settings(endpoint, protocol), sources, [], "EXTRACTION"
             )
-    assert len(calls) == 1
+    assert len(calls) == 2  # One repair request, then the same failure.

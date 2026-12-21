@@ -241,7 +241,7 @@ async def test_bad_sixteenth_value_has_a_safe_rule_without_retry(protocol, diagn
                     text_settings(endpoint, protocol), SOURCES, [], "EXTRACTION"
                 )
     assert error.value.category == "report_grounding"
-    assert len(calls) == 1
+    assert len(calls) == 2  # One repair request, then the same safe failure.
     assert diagnostics[0]["rule"] == "proposal.pay"
     assert diagnostics[0]["path"] == ["items", 16, "value"]
     assert diagnostics[0]["code"] == "proposal_pay"

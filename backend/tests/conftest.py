@@ -42,6 +42,14 @@ warnings.filterwarnings(
 )
 
 
+@pytest.fixture(autouse=True)
+def _no_provider_retry_backoff(monkeypatch):
+    """Transient provider retries keep their count, not their real wait."""
+    from app.services import interview_text
+
+    monkeypatch.setattr(interview_text, "RETRY_DELAYS_SECONDS", (0, 0))
+
+
 @pytest.fixture
 def media_fixtures() -> Path:
     directory = os.environ.get("S08_MEDIA_FIXTURES")

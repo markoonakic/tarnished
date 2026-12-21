@@ -120,7 +120,10 @@ async def responses_fixture(*, status=200, body=None, foreign=False, mode="respo
             if payload_body is not None:
                 payload = payload_body
             elif mode == "responses":
-                sources = json.loads(raw["input"])["sources"]
+                # A repair request sends the conversation as a message list.
+                user = raw["input"]
+                user = user if isinstance(user, str) else user[0]["content"]
+                sources = json.loads(user)["sources"]
                 payload = responses_payload(sources, foreign=foreign)
             else:
                 sources = json.loads(raw["messages"][1]["content"])["sources"]
@@ -172,7 +175,7 @@ async def test_pipeline_responses_budget_is_bounded_and_larger_than_single_recor
     ):
         await analyze_section(text_settings(endpoint), sources, [], scope="PIPELINE")
     assert len(calls) == 1
-    assert calls[0][1]["max_output_tokens"] == 32000
+    assert "max_output_tokens" not in calls[0][1]
     assert calls[0][1]["tools"] == []
     assert calls[0][1]["store"] is False
 
@@ -323,7 +326,7 @@ async def test_proxylike_envelope_still_enforces_grounding():
                 text_settings(endpoint), application_sources(), [], "APPLICATION"
             )
     assert raised.value.category == "report_grounding"
-    assert len(calls) == 1
+    assert len(calls) == 2  # One repair request, then the same safe failure.
 
 
 async def test_proxylike_duplicate_output_text_key_is_invalid():
@@ -411,8 +414,8 @@ async def test_responses_success_uses_responses_path_and_parses_output_text():
     assert raw["tools"] == [] and raw["stream"] is False and raw["store"] is False
     assert raw["text"]["format"]["type"] == "json_schema"
     assert raw["text"]["format"]["strict"] is True
-    # The Responses path sends the named bounded headroom constant.
-    assert raw["max_output_tokens"] == 12000
+    # No output-token limit; byte and time limits stay the hard caps.
+    assert "max_output_tokens" not in raw
 
 
 def incomplete_payload(reason="max_output_tokens"):
@@ -479,8 +482,7 @@ async def test_chat_protocol_still_uses_chat_completions_path():
     headers, raw = calls[0]
     assert headers.startswith(b"POST /v1/chat/completions ")
     assert "messages" in raw and raw["messages"][0]["role"] == "system"
-    # Chat Completions keeps its existing 4_000-token cap unchanged.
-    assert raw["max_tokens"] == 12000
+    assert "max_tokens" not in raw
 
 
 async def test_responses_incomplete_status_is_invalid_not_grounding():
@@ -523,7 +525,7 @@ async def test_responses_nonzero_status_maps_to_safe_category_and_hides_body():
     assert raised.value.safe_message == SAFE_FAILURE_MESSAGES["provider_rate_limit"]
     assert "DEADBEEF" not in raised.value.safe_message
     assert "sk-live" not in raised.value.safe_message
-    assert len(calls) == 1
+    assert len(calls) == 3  # 429 is retried twice.
 
 
 async def test_responses_foreign_citation_fails_grounding():
@@ -533,7 +535,7 @@ async def test_responses_foreign_citation_fails_grounding():
                 text_settings(endpoint), application_sources(), [], "APPLICATION"
             )
     assert raised.value.category == "report_grounding"
-    assert len(calls) == 1
+    assert len(calls) == 2  # One repair request, then the same safe failure.
 
 
 async def test_responses_invalid_json_is_invalid_not_grounding():
@@ -546,15 +548,15 @@ async def test_responses_invalid_json_is_invalid_not_grounding():
     assert len(calls) == 1
 
 
-async def test_responses_no_automatic_retry_on_server_error():
+async def test_responses_server_error_is_retried_twice():
     async with responses_fixture(status=503, body=SECRET_BODY) as (endpoint, calls):
         with pytest.raises(ReportFailure) as raised:
             await analyze_section(
                 text_settings(endpoint), application_sources(), [], "APPLICATION"
             )
     assert raised.value.category == "provider_unavailable"
-    # Exactly one dispatch: no SDK retry, no application retry.
-    assert len(calls) == 1
+    # No SDK retry; the application retries a 5xx exactly twice.
+    assert len(calls) == 3
 
 
 async def test_responses_requires_configuration_before_dispatch():
