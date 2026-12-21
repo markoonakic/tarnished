@@ -79,7 +79,7 @@ def citation_choices(sources, scope):
                     if end - start <= 2000:
                         add(reference, passage[start:end])
                         covered_until = end
-    elif scope == "APPLICATION":
+    elif scope in ("APPLICATION", "INTERVIEW"):
         for source in sources:
             reference = {"source_id": source["id"]}
             passage = source["text"]
@@ -107,7 +107,24 @@ def citation_choices(sources, scope):
     return choices
 
 
-def output_schema(scope, choices, *, requirement_ids=None):
+def _interview_roles(choices, sources):
+    """Split choice keys by speaker role; unassigned speech supports nothing."""
+    lookup = {source["id"]: source for source in normalize_text(sources or [])}
+    roles = {"candidate": [], "interviewer": [], "requirement": [], "general": []}
+    for key, choice in choices.items():
+        source = lookup.get(choice["source_id"], {})
+        if source.get("kind") == "transcript":
+            if source.get("role") in ("candidate", "interviewer"):
+                roles[source["role"]].append(key)
+            if source.get("role") != "candidate":
+                continue
+        elif source.get("kind") == "requirement":
+            roles["requirement"].append(key)
+        roles["general"].append(key)
+    return roles
+
+
+def output_schema(scope, choices, *, requirement_ids=None, sources=None):
     schema = MODELS[scope].model_json_schema()
     if scope == "PROFILE_MATCH" and requirement_ids is not None:
         row = schema["$defs"]["MatchRow"]
@@ -182,6 +199,38 @@ def output_schema(scope, choices, *, requirement_ids=None):
         finding["citations"]["items"] = {"type": "integer", "enum": metrics or [-1]}
         if not applications:
             finding["coaching"] = {"type": "null"}
+    if scope == "INTERVIEW":
+        # Role-typed selections: a wrong speaker link cannot be expressed.
+        roles = _interview_roles(choices, sources)
+        schema["$defs"].pop("Citation")
+        finding = schema["$defs"]["InterviewOutputFinding"]
+        finding["properties"]["citations"] = {
+            "type": "array",
+            "items": {"type": "integer", "enum": roles["general"] or [-1]},
+            "maxItems": 4,
+        }
+        finding["properties"]["requirement_choice"] = {
+            "type": "integer",
+            "enum": roles["requirement"] or [-1],
+        }
+        coaching = schema["$defs"]["InterviewCoaching"]["properties"]
+        coaching.pop("answer_citation")
+        coaching["answer_choice"] = {
+            "type": "integer",
+            "enum": roles["candidate"] or [-1],
+        }
+        coaching["question"] = (
+            {
+                "anyOf": [
+                    {"type": "integer", "enum": roles["interviewer"]},
+                    {"type": "null"},
+                ]
+            }
+            if roles["interviewer"]
+            else {"type": "null"}
+        )
+        if not roles["candidate"] or not roles["requirement"]:
+            schema["properties"]["findings"]["maxItems"] = 0
 
     def strict(node):
         if isinstance(node, dict):
@@ -256,6 +305,26 @@ def resolve_citations(output, choices, scope):
         for finding in findings if isinstance(findings, list) else []:
             if isinstance(finding, dict) and isinstance(finding.get("citations"), list):
                 finding["citations"] = [resolve(c) for c in finding["citations"]]
+    elif scope == "INTERVIEW":
+        findings = value.get("findings")
+        for finding in findings if isinstance(findings, list) else []:
+            if not isinstance(finding, dict) or not isinstance(
+                finding.get("citations"), list
+            ):
+                continue
+            citations = [resolve(c) for c in finding["citations"]]
+            finding["citations"] = citations
+            if "requirement_choice" in finding:
+                position(citations, finding.pop("requirement_choice"))
+            coaching = finding.get("coaching")
+            if not isinstance(coaching, dict):
+                continue
+            if "answer_choice" in coaching:
+                coaching["answer_citation"] = position(
+                    citations, coaching.pop("answer_choice")
+                )
+            if type(coaching.get("question")) is int:
+                coaching["question"] = resolve(coaching["question"])
     elif scope == "EXTRACTION":
         items = value.get("items")
         if isinstance(items, dict):

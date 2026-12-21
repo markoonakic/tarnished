@@ -316,7 +316,7 @@ async def test_real_source_wire_prompt_and_record_parser(protocol, selection):
                     text_settings(endpoint, protocol), sources, [], "PIPELINE"
                 )
             assert exc.value.category == "report_grounding"
-    assert len(calls) == 1
+    assert len(calls) == (1 if selection == "complete" else 2)
     request = calls[0][1]
     prompt = (
         request["instructions"]

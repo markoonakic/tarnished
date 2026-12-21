@@ -46,10 +46,13 @@ even when the same proxy also offers the Responses API. Check model support
 for the selected protocol; a model list alone does not prove both work.
 
 Both remove the leading `openai/` from the model name before sending it. Changing
-protocol does not select a different model or endpoint. Responses requests have
-bounded output allowances of 12,000 tokens for individual application/interview
-feedback and 32,000 for pipeline feedback. Reasoning can consume this allowance.
-Incomplete, invalid or ungrounded output is rejected; retries are explicit.
+protocol does not select a different model or endpoint. Feedback requests send
+no output-token limit; size and time limits still apply. If the service stops
+before the answer is complete, try again or choose a model with a larger output
+limit. A rate limit (HTTP 429), a service error (5xx), a timeout or a connection
+failure is tried up to two more times within the same time limit. When an answer
+fails the evidence checks, Tarnished sends one correction request that names the
+failed rule. Invalid or ungrounded output is never saved.
 
 Requested feedback can send saved job details, transcript passages, documents and
 relevant profile information to the configured service. Review its privacy and

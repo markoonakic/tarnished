@@ -451,5 +451,5 @@ async def test_complete_100_row_matrix_has_output_headroom_on_both_transports(pr
             "PROFILE_MATCH",
         )
     assert result == output and len(calls) == 1
-    budget = "max_output_tokens" if protocol == "responses" else "max_tokens"
-    assert calls[0][1][budget] == 32000
+    assert "max_output_tokens" not in calls[0][1]
+    assert "max_tokens" not in calls[0][1]

@@ -75,7 +75,8 @@ async def test_current_wire_contract(protocol, scope, output):
                 text_settings(endpoint, protocol), sources, [], scope
             )
             assert actual["findings"] == section["findings"]
-    assert len(calls) == 1  # No repair call or automatic retry.
+    # A rejected answer gets exactly one repair call; a valid one needs none.
+    assert len(calls) == (2 if output in ("missing", "wrong_scope") else 1)
     expected_path = "/responses" if protocol == "responses" else "/chat/completions"
     assert calls[0][0].startswith(f"POST /v1{expected_path} ".encode())
 
@@ -146,7 +147,7 @@ async def test_pipeline_fallback_is_explicit_and_source_checked(protocol, record
                 result["findings"][0]["coaching_unavailable"]
                 == "complete_record_unavailable"
             )
-    assert len(calls) == 1
+    assert len(calls) == (2 if record in ("complete", "braces") else 1)
 
 
 async def admitted(scope, client, db, workspace, monkeypatch):

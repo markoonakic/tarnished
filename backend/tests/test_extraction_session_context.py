@@ -213,7 +213,7 @@ async def test_direct_application_queues_preparing_with_same_review_contract(
         (0, ""),
     ],
 )
-async def test_failed_provider_work_has_one_request_and_no_automatic_retry(
+async def test_failed_provider_work_has_bounded_repair_and_retry(
     client, wire, status, content
 ):
     lead = (
@@ -221,13 +221,15 @@ async def test_failed_provider_work_has_one_request_and_no_automatic_retry(
             "/api/job-leads", json={"text": SOURCE, "title": "Human title"}
         )
     ).json()
-    wire.replies.append((status, content))
+    # A rejected answer gets one repair request; transient failures two retries.
+    wire.replies.extend([(status, content)] * 3)
+    expected = 1 if status == 400 else 2 if status == 200 else 3
     response = await client.post(
         f"/api/job-leads/{lead['id']}/extract", json={"expected_revision": 0}
     )
     assert response.status_code == 200, response.text
     job = await execute(wire, response.json()["pending_analysis_id"])
-    assert job.state == "failed" and len(wire.calls) == 1
+    assert job.state == "failed" and len(wire.calls) == expected
     current = (await client.get(f"/api/job-leads/{lead['id']}")).json()
     assert current["title"] == "Human title" and not current["confirmed_requirements"]
     assert session(wire.calls[0]) == job.id

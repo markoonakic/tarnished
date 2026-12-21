@@ -1,4 +1,8 @@
-"""Bounded report requests and citation validation without tools or automatic retries."""
+"""Bounded report requests and citation validation without tools.
+
+Transient provider failures get two retries and a rejected answer gets one
+validation-guided repair request, all inside the same section deadline.
+"""
 
 import asyncio
 import hashlib
@@ -41,11 +45,8 @@ MAX_RESPONSE_BYTES = 100_000
 # Bound the envelope separately; report text keeps its original 100 KB limit.
 MAX_REPORT_ENVELOPE_BYTES = 400_000
 
-# Responses includes reasoning tokens in its output budget.
-RESPONSES_MAX_OUTPUT_TOKENS = 12_000
-# Pipeline comparisons and exact 100-row matrices need more output/reasoning headroom.
-# Token, text, envelope and time limits remain hard caps; there are no retries.
-RESPONSES_PIPELINE_MAX_OUTPUT_TOKENS = 32_000
+# AI requests send no output-token limit: reasoning tokens counted against a
+# fixed budget cut answers off. The text, envelope and time limits remain hard caps.
 
 # The same deadline covers reasoning time and the streamed response.
 SECTION_REQUEST_TIMEOUT_SECONDS = 180
@@ -78,7 +79,7 @@ SAFE_FAILURE_MESSAGES = {
     "provider_request": "The report service could not accept the request. Ask an administrator to check the report settings.",
     "provider_unavailable": "The report service is not available. Try again later. The service may charge for both attempts.",
     "provider_response_invalid": "The report service returned a response that could not be read. It was not saved. Try again.",
-    "provider_output_limit": "The report service stopped before it finished the report. The report was not saved. Try again.",
+    "provider_output_limit": "The AI service stopped before the answer was complete. The report was not saved. Try again or choose a model with a larger output limit.",
     "report_grounding": "The AI response could not be verified against your data, so it was not saved. Try again.",
     "unknown": "The report could not be completed. Try again. The service may charge for both attempts.",
 }
@@ -603,9 +604,13 @@ def _validate_section(
         for citation in finding.citations:
             source = lookup.get(citation.source_id)
             if source is None:
-                raise SectionValidationError(ValidationRule.UNKNOWN_SOURCE)
+                raise SectionValidationError(
+                    ValidationRule.UNKNOWN_SOURCE, finding_index=finding_index
+                )
             if not quote_matches(citation.quote, source):
-                raise SectionValidationError(ValidationRule.QUOTE_MISMATCH)
+                raise SectionValidationError(
+                    ValidationRule.QUOTE_MISMATCH, finding_index=finding_index
+                )
             cited.append(source)
         if scope == "INTERVIEW":
             transcripts = [s for s in cited if s["kind"] == "transcript"]
@@ -615,7 +620,9 @@ def _validate_section(
                 or any(s.get("role") != "candidate" for s in transcripts)
                 or not any(s["kind"] == "requirement" for s in cited)
             ):
-                raise SectionValidationError(ValidationRule.CANDIDATE)
+                raise SectionValidationError(
+                    ValidationRule.CANDIDATE, finding_index=finding_index
+                )
         else:
             if finding.subject != _SECTION_SUBJECT[scope]:
                 raise SectionValidationError(
@@ -626,33 +633,45 @@ def _validate_section(
             # No invented evidence: every cited passage must be a real scoped
             # source, which the scoped quote lookup above already proved.
             if not cited:
-                raise SectionValidationError(ValidationRule.CITATION_MISSING)
+                raise SectionValidationError(
+                    ValidationRule.CITATION_MISSING, finding_index=finding_index
+                )
         coaching = finding.coaching
         fallback = getattr(finding, "coaching_unavailable", None)
         if require_current_contract and not finding.action.strip():
-            raise SectionValidationError(ValidationRule.ACTION)
+            raise SectionValidationError(
+                ValidationRule.ACTION, finding_index=finding_index
+            )
         if fallback and (
             coaching is not None
             or not any(s["kind"] == "pipeline_metrics" for s in cited)
         ):
-            raise SectionValidationError(ValidationRule.FALLBACK)
+            raise SectionValidationError(
+                ValidationRule.FALLBACK, finding_index=finding_index
+            )
         if coaching is None:
             if require_current_contract and (
                 scope != "PIPELINE"
                 or fallback != "complete_record_unavailable"
                 or _has_citable_application_record(sources)
             ):
-                raise SectionValidationError(ValidationRule.COACHING_MISSING)
+                raise SectionValidationError(
+                    ValidationRule.COACHING_MISSING, finding_index=finding_index
+                )
             continue  # Older reports can lack coaching.
         if coaching.kind != scope.lower():
-            raise SectionValidationError(ValidationRule.COACHING_KIND)
+            raise SectionValidationError(
+                ValidationRule.COACHING_KIND, finding_index=finding_index
+            )
         if isinstance(coaching, InterviewCoaching):
             if (
                 coaching.answer_citation >= len(cited)
                 or cited[coaching.answer_citation].get("role") != "candidate"
                 or cited[coaching.answer_citation]["kind"] != "transcript"
             ):
-                raise SectionValidationError(ValidationRule.ANSWER)
+                raise SectionValidationError(
+                    ValidationRule.ANSWER, finding_index=finding_index
+                )
             if coaching.question is not None:
                 question = lookup.get(coaching.question.source_id)
                 if (
@@ -661,7 +680,9 @@ def _validate_section(
                     or question.get("role") != "interviewer"
                     or not quote_matches(coaching.question.quote, question)
                 ):
-                    raise SectionValidationError(ValidationRule.QUESTION)
+                    raise SectionValidationError(
+                        ValidationRule.QUESTION, finding_index=finding_index
+                    )
         elif isinstance(coaching, ApplicationCoaching):
             # All citations above remain mandatory evidence checks, even when a
             # passage is unsuitable for the optional visible context selection.
@@ -674,7 +695,9 @@ def _validate_section(
             ][:4]
         elif isinstance(coaching, PipelineCoaching):
             if not any(s["kind"] == "pipeline_metrics" for s in cited):
-                raise SectionValidationError(ValidationRule.METRIC)
+                raise SectionValidationError(
+                    ValidationRule.METRIC, finding_index=finding_index
+                )
             for step in coaching.records:
                 record = _record_citation(
                     finding,
@@ -697,7 +720,9 @@ def _validate_section(
                         require_exact=require_current_contract,
                     )
                     if round_record["application_id"] != record["application_id"]:
-                        raise SectionValidationError(ValidationRule.ROUND_IDENTITY)
+                        raise SectionValidationError(
+                            ValidationRule.ROUND_IDENTITY, finding_index=finding_index
+                        )
                 # Validate every selected round before limiting display pointers.
                 step.round_citations = step.round_citations[:4]
             # Distinct conditional actions for one record are useful; identical
@@ -1374,18 +1399,14 @@ def _provider_request(sources, limits, scope, language):
         if scope == "PROFILE_MATCH"
         else None
     )
-    schema = output_schema(scope, choices, requirement_ids=requirement_ids)
+    schema = output_schema(
+        scope, choices, requirement_ids=requirement_ids, sources=sources
+    )
     system = _localized_system_prompt(scope, language).replace(
         json.dumps(MODELS[scope].model_json_schema()), ""
     )
     data = {"sources": sources, "limitations": limits}
-    if scope in (
-        "APPLICATION",
-        "PIPELINE",
-        "EXTRACTION",
-        "PROFILE_MATCH",
-        "PREPARATION",
-    ):
+    if scope in MODELS:
         system += (
             " The following provider schema uses citation selection instead of the stored quote objects described above. "
             "Select exact original evidence by its integer key in citation_choices; never write or reconstruct a quote. "
@@ -1401,6 +1422,29 @@ def _provider_request(sources, limits, scope, language):
                 "Do not output record_citation or round_citations: the server creates those stored pointers from your selections. "
                 "Keep the total selected metric, application and round choices within sixteen per finding. "
             )
+        elif scope == "INTERVIEW":
+            system += (
+                " Findings.citations selects candidate answer passages and supporting requirement, round, profile "
+                "or document passages; it never accepts interviewer or unassigned speech. requirement_choice selects "
+                "the job requirement passage this finding connects to. coaching.answer_choice selects the candidate "
+                "answer passage; only candidate choices are allowed. coaching.question selects the interviewer "
+                "question passage, or null; only interviewer choices are allowed. Each choice shows its source kind "
+                "and speaker role. All these values are keys in citation_choices, NOT positions in a finding's "
+                "citations array. Do not output answer_citation: the server creates that stored pointer from answer_choice. "
+            )
+            lookup = {source["id"]: source for source in sources}
+            data["citation_choices"] = {
+                key: {
+                    **choice,
+                    "kind": lookup[choice["source_id"]]["kind"],
+                    **(
+                        {"role": lookup[choice["source_id"]]["role"]}
+                        if "role" in lookup[choice["source_id"]]
+                        else {}
+                    ),
+                }
+                for key, choice in choices.items()
+            }
         elif scope == "APPLICATION":
             system += (
                 " Findings.citations selects original application, requirement, history, round, document or profile passages. "
@@ -1425,6 +1469,129 @@ def _provider_request(sources, limits, scope, language):
     return system + json.dumps(schema), json.dumps(data, default=str), schema, choices
 
 
+# Transient provider failures (429, 5xx, timeout, connection) get two more tries.
+RETRY_DELAYS_SECONDS = (2, 6)
+_TRANSIENT = frozenset(
+    ("provider_rate_limit", "provider_unavailable", "timeout", "connection")
+)
+_REPAIR_HINTS = {
+    ValidationRule.ANSWER: "answer_choice must select a candidate answer choice.",
+    ValidationRule.QUESTION: "question must select an interviewer question choice, or be null.",
+    ValidationRule.CANDIDATE: "cite a candidate answer and a job requirement; never cite interviewer or unassigned speech as evidence.",
+    ValidationRule.QUOTE_MISMATCH: "select citation choices by integer key; never write a quote.",
+    ValidationRule.UNKNOWN_SOURCE: "use only keys that exist in citation_choices.",
+}
+
+
+def _repair_message(exc, scope):
+    """One safe correction request: fixed rule names and paths, never provider text."""
+    if isinstance(exc, SectionValidationError):
+        rule, path, finding = exc.rule.value, [], exc.finding_index
+        hint = _REPAIR_HINTS.get(exc.rule, "")
+    else:
+        diagnostic = {"rule": "schema.parse", "path": []}
+        if isinstance(exc, ValidationError):
+            error = exc.errors(
+                include_url=False, include_context=False, include_input=False
+            )[0]
+            diagnostic["rule"] = _SCHEMA_CODES.get(error["type"], "schema.invalid")
+            diagnostic["path"] = [
+                str(part) if type(part) is int or part in _SCHEMA_FIELDS else "<field>"
+                for part in error["loc"][:12]
+            ]
+        rule, path, finding, hint = diagnostic["rule"], diagnostic["path"], None, ""
+    where = f"finding {finding + 1}: " if type(finding) is int else ""
+    where += ".".join(map(str, path)) + ": " if path else ""
+    _validation_logger.warning(
+        "report_validation_repair %s",
+        json.dumps(
+            {
+                "rule": rule,
+                "attempt": 2,
+                **(_validation_context.get() or {}),
+                "scope": scope,
+            }
+        ),
+    )
+    return (
+        f"The server rejected your answer ({where}{rule}). {hint} "
+        "Return the complete corrected JSON answer that follows the schema and every instruction."
+    ).replace("  ", " ")
+
+
+async def _provider_body(settings, endpoint, session_id, request):
+    """One bounded call; retry only transient provider failures inside the deadline."""
+    for delay in (*RETRY_DELAYS_SECONDS, None):
+        try:
+            async with (
+                _openai_transport(settings, endpoint) as transport,
+                _openai_client(settings, transport, session_id=session_id) as client,
+                request(client) as response,
+            ):
+                body = bytearray()
+                async for block in response.iter_bytes(chunk_size=4096):
+                    if len(body) + len(block) > MAX_REPORT_ENVELOPE_BYTES:
+                        raise _response_invalid()
+                    body.extend(block)
+                return bytes(body)
+        except ReportFailure:
+            raise
+        except Exception as exc:
+            if delay is None or classify_report_failure(exc).category not in _TRANSIENT:
+                raise
+        await asyncio.sleep(delay)
+    raise AssertionError("unreachable")  # pragma: no cover
+
+
+async def _analyze_with_repair(scope, sources, choices, call):
+    """Validate one answer; on rejection send exactly one repair request.
+
+    ``call(repair)`` returns the readable answer text and a parse-failure mapper.
+    Nothing is returned unless it passed every validator.
+    """
+    repair = None
+    for attempt in (1, 2):
+        text, parse_failure = await call(repair)
+        try:
+            section = parse_section(text)
+        except ValueError as exc:
+            log_validation_failure(exc, scope)
+            error, failure = exc, parse_failure(exc)
+        else:
+            try:
+                return _validate_provider_section(section, choices, sources, scope)
+            except ValueError as exc:
+                error = exc
+                failure = ReportFailure(
+                    "report_grounding", SAFE_FAILURE_MESSAGES["report_grounding"]
+                )
+        if attempt == 2:
+            raise failure
+        repair = (text, _repair_message(error, scope))
+    raise AssertionError("unreachable")  # pragma: no cover
+
+
+def _output_limit():
+    return ReportFailure(
+        "provider_output_limit", SAFE_FAILURE_MESSAGES["provider_output_limit"]
+    )
+
+
+def _response_invalid():
+    return ReportFailure(
+        "provider_response_invalid",
+        SAFE_FAILURE_MESSAGES["provider_response_invalid"],
+    )
+
+
+def _deadline(scope):
+    return (
+        PIPELINE_SECTION_REQUEST_TIMEOUT_SECONDS
+        if scope == "PIPELINE"
+        else SECTION_REQUEST_TIMEOUT_SECONDS
+    )
+
+
 async def _analyze_section_chat(
     settings: CapabilitySettingsState,
     sources,
@@ -1438,88 +1605,65 @@ async def _analyze_section_chat(
     system, user_input, schema, evidence_choices = _provider_request(
         sources, limits, scope, output_language
     )
-    deadline = (
-        PIPELINE_SECTION_REQUEST_TIMEOUT_SECONDS
-        if scope == "PIPELINE"
-        else SECTION_REQUEST_TIMEOUT_SECONDS
-    )
-    try:
-        async with asyncio.timeout(deadline):
-            async with (
-                _openai_transport(settings, endpoint) as transport,
-                _openai_client(settings, transport, session_id=session_id) as client,
-            ):
-                async with client.chat.completions.with_streaming_response.create(
-                    model=(settings.effective_model or "").removeprefix("openai/"),
-                    messages=[
-                        {"role": "system", "content": system},
-                        {
-                            "role": "user",
-                            "content": user_input,
-                        },
-                    ],
-                    response_format={
-                        "type": "json_schema",
-                        "json_schema": {
-                            "name": "tarnished_report",
-                            "schema": schema,
-                            "strict": True,
-                        },
+    messages = [
+        {"role": "system", "content": system},
+        {"role": "user", "content": user_input},
+    ]
+
+    def parse_failure(exc):
+        # Preserve the existing duplicate-key/wrapper failure category.
+        return exc if isinstance(exc, SectionValidationError) else _response_invalid()
+
+    async def call(repair):
+        repaired = (
+            [
+                {"role": "assistant", "content": repair[0]},
+                {"role": "user", "content": repair[1]},
+            ]
+            if repair
+            else []
+        )
+        body = await _provider_body(
+            settings,
+            endpoint,
+            session_id,
+            lambda client: client.chat.completions.with_streaming_response.create(
+                model=(settings.effective_model or "").removeprefix("openai/"),
+                messages=messages + repaired,
+                response_format={
+                    "type": "json_schema",
+                    "json_schema": {
+                        "name": "tarnished_report",
+                        "schema": schema,
+                        "strict": True,
                     },
-                    max_tokens=(
-                        RESPONSES_PIPELINE_MAX_OUTPUT_TOKENS
-                        if scope in ("PIPELINE", "PROFILE_MATCH")
-                        else RESPONSES_MAX_OUTPUT_TOKENS
-                    ),
-                ) as response:
-                    body = bytearray()
-                    async for block in response.iter_bytes(chunk_size=4096):
-                        if len(body) + len(block) > MAX_REPORT_ENVELOPE_BYTES:
-                            raise ReportFailure(
-                                "provider_response_invalid",
-                                SAFE_FAILURE_MESSAGES["provider_response_invalid"],
-                            )
-                        body.extend(block)
-                try:
-                    payload = json.loads(body, object_pairs_hook=unique_object)
-                    choices = payload["choices"]
-                    message = choices[0]["message"]
-                except (json.JSONDecodeError, KeyError, IndexError, TypeError):
-                    raise ReportFailure(
-                        "provider_response_invalid",
-                        SAFE_FAILURE_MESSAGES["provider_response_invalid"],
-                    ) from None
-                if (
-                    len(choices) != 1
-                    or choices[0].get("finish_reason") != "stop"
-                    or message.get("tool_calls")
-                    or message.get("function_call")
-                    or message.get("refusal")
-                ):
-                    raise ReportFailure(
-                        "provider_response_invalid",
-                        SAFE_FAILURE_MESSAGES["provider_response_invalid"],
-                    )
-                try:
-                    section = parse_section(message.get("content") or "")
-                except (json.JSONDecodeError, TypeError) as exc:
-                    log_validation_failure(exc, scope)
-                    raise ReportFailure(
-                        "provider_response_invalid",
-                        SAFE_FAILURE_MESSAGES["provider_response_invalid"],
-                    ) from None
-                except SectionValidationError as exc:
-                    log_validation_failure(exc, scope)
-                    raise  # Preserve the existing duplicate-key failure category.
-                try:
-                    return _validate_provider_section(
-                        section, evidence_choices, sources, scope
-                    )
-                except ValueError:
-                    raise ReportFailure(
-                        "report_grounding",
-                        SAFE_FAILURE_MESSAGES["report_grounding"],
-                    ) from None
+                },
+            ),
+        )
+        try:
+            payload = json.loads(body, object_pairs_hook=unique_object)
+            choices = payload["choices"]
+            message = choices[0]["message"]
+        except (json.JSONDecodeError, KeyError, IndexError, TypeError):
+            raise _response_invalid() from None
+        if len(choices) == 1 and choices[0].get("finish_reason") == "length":
+            raise _output_limit()
+        if (
+            len(choices) != 1
+            or choices[0].get("finish_reason") != "stop"
+            or message.get("tool_calls")
+            or message.get("function_call")
+            or message.get("refusal")
+        ):
+            raise _response_invalid()
+        content = message.get("content") or ""
+        if not isinstance(content, str):
+            raise _response_invalid()
+        return content, parse_failure
+
+    try:
+        async with asyncio.timeout(_deadline(scope)):
+            return await _analyze_with_repair(scope, sources, evidence_choices, call)
     except asyncio.CancelledError:
         raise
     except ReportFailure:
@@ -1542,82 +1686,50 @@ async def _analyze_section_responses(
     system, user_input, schema, evidence_choices = _provider_request(
         sources, limits, scope, output_language
     )
-    deadline = (
-        PIPELINE_SECTION_REQUEST_TIMEOUT_SECONDS
-        if scope == "PIPELINE"
-        else SECTION_REQUEST_TIMEOUT_SECONDS
-    )
+
+    async def call(repair):
+        conversation = user_input
+        if repair:
+            conversation = [
+                {"role": "user", "content": user_input},
+                {"role": "assistant", "content": repair[0]},
+                {"role": "user", "content": repair[1]},
+            ]
+        body = await _provider_body(
+            settings,
+            endpoint,
+            session_id,
+            lambda client: client.responses.with_streaming_response.create(
+                model=(settings.effective_model or "").removeprefix("openai/"),
+                instructions=system,
+                input=conversation,
+                text={
+                    "format": {
+                        "type": "json_schema",
+                        "name": "tarnished_report",
+                        "schema": schema,
+                        "strict": True,
+                    }
+                },
+                tools=[],
+                store=False,
+                stream=False,
+            ),
+        )
+        try:
+            payload = json.loads(body, object_pairs_hook=unique_object)
+        except ValueError:
+            raise _response_invalid() from None
+        try:
+            return responses_output_text(payload), lambda _: _response_invalid()
+        except _ProviderIncompleteError:
+            raise _output_limit() from None
+        except ValueError:
+            raise _response_invalid() from None
+
     try:
-        async with asyncio.timeout(deadline):
-            async with (
-                _openai_transport(settings, endpoint) as transport,
-                _openai_client(settings, transport, session_id=session_id) as client,
-            ):
-                async with client.responses.with_streaming_response.create(
-                    model=(settings.effective_model or "").removeprefix("openai/"),
-                    instructions=system,
-                    input=user_input,
-                    text={
-                        "format": {
-                            "type": "json_schema",
-                            "name": "tarnished_report",
-                            "schema": schema,
-                            "strict": True,
-                        }
-                    },
-                    max_output_tokens=(
-                        RESPONSES_PIPELINE_MAX_OUTPUT_TOKENS
-                        if scope in ("PIPELINE", "PROFILE_MATCH")
-                        else RESPONSES_MAX_OUTPUT_TOKENS
-                    ),
-                    tools=[],
-                    store=False,
-                    stream=False,
-                ) as response:
-                    body = bytearray()
-                    async for block in response.iter_bytes(chunk_size=4096):
-                        if len(body) + len(block) > MAX_REPORT_ENVELOPE_BYTES:
-                            raise ReportFailure(
-                                "provider_response_invalid",
-                                SAFE_FAILURE_MESSAGES["provider_response_invalid"],
-                            )
-                        body.extend(block)
-                try:
-                    payload = json.loads(body, object_pairs_hook=unique_object)
-                except ValueError:
-                    raise ReportFailure(
-                        "provider_response_invalid",
-                        SAFE_FAILURE_MESSAGES["provider_response_invalid"],
-                    ) from None
-                try:
-                    output_text = responses_output_text(payload)
-                except _ProviderIncompleteError:
-                    raise ReportFailure(
-                        "provider_output_limit",
-                        SAFE_FAILURE_MESSAGES["provider_output_limit"],
-                    ) from None
-                except ValueError:
-                    raise ReportFailure(
-                        "provider_response_invalid",
-                        SAFE_FAILURE_MESSAGES["provider_response_invalid"],
-                    ) from None
-                try:
-                    section = parse_section(output_text)
-                except ValueError as exc:
-                    log_validation_failure(exc, scope)
-                    raise ReportFailure(
-                        "provider_response_invalid",
-                        SAFE_FAILURE_MESSAGES["provider_response_invalid"],
-                    ) from None
-                try:
-                    return _validate_provider_section(
-                        section, evidence_choices, sources, scope
-                    )
-                except ValueError:
-                    raise ReportFailure(
-                        "report_grounding",
-                        SAFE_FAILURE_MESSAGES["report_grounding"],
-                    ) from None
+        async with asyncio.timeout(_deadline(scope)):
+            return await _analyze_with_repair(scope, sources, evidence_choices, call)
     except asyncio.CancelledError:
         raise
     except ReportFailure:

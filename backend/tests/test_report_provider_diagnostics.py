@@ -332,8 +332,8 @@ async def test_durable_error_is_the_safe_category_and_never_the_provider_body(
         assert "DEADBEEF" not in (surface or "")
         assert "sk-live" not in (surface or "")
     assert read["report"] is None
-    # No automatic retry: exactly one provider dispatch for one section.
-    assert len(calls) == 1
+    # Only 429 and 5xx are retried, twice; other failures dispatch once.
+    assert len(calls) == (3 if status in (429, 500) else 1)
 
 
 async def test_grounding_failure_is_classified_not_generic(
@@ -345,7 +345,7 @@ async def test_grounding_failure_is_classified_not_generic(
         )
     assert job.state == "failed", job.error
     assert job.error == SAFE_FAILURE_MESSAGES["report_grounding"], job.error
-    assert len(calls) == 1
+    assert len(calls) == 2  # One repair request, then the same safe failure.
 
 
 async def test_connection_failure_is_classified(
