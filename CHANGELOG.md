@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.3.16] - 2026-12-21
+
 ### Fixed
 
 - Interview feedback now selects evidence by integer key, as the other AI tasks do. The server inserts the original passage. The answer can select only candidate speech, the question only interviewer speech, and the finding needs one job requirement. A model that follows the schema cannot link a wrong passage.

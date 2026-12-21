@@ -593,7 +593,7 @@ wheels = [
 
 [[package]]
 name = "tarnished-cli"
-version = "0.3.15"
+version = "0.3.16"
 source = { editable = "." }
 dependencies = [
     { name = "email-validator" },
