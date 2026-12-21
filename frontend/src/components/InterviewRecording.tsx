@@ -23,6 +23,7 @@ import MediaPlayer from './MediaPlayer';
 import { downloadFile } from '../lib/downloadFile';
 import ProgressBar from './ProgressBar';
 import { useToast } from '@/hooks/useToast';
+import { useActiveTranscription } from '@/hooks/useActiveTranscription';
 
 interface Props {
   round: Round;
@@ -76,6 +77,15 @@ export default function InterviewRecording({
   const [showFeedback, setShowFeedback] = useState(false);
   const [feedbackOpened, setFeedbackOpened] = useState(false);
   const [playingMedia, setPlayingMedia] = useState<RoundMedia | null>(null);
+  // Re-checked when the panel closes, so a job started there is still followed.
+  const transcription = useActiveTranscription(
+    round.id,
+    `${round.media_generation}:${round.transcript_generation}:${transcribingMedia ?? ''}`,
+    onMediaChange
+  );
+  const transcriptionName =
+    round.media.find((media) => media.id === transcription?.media_id)
+      ?.original_filename || t('another recording');
 
   async function handleMediaUpload(
     e: React.ChangeEvent<HTMLInputElement>,
@@ -233,6 +243,7 @@ export default function InterviewRecording({
             </span>
           )}
           <Button
+            disabled={!!transcription}
             onClick={() => {
               setFeedbackOpened(true);
               setShowFeedback(true);
@@ -516,10 +527,25 @@ export default function InterviewRecording({
               ? t('Transcript attachment available')
               : t('No transcript yet')}
         </p>
+        {transcription && (
+          <p role="status" className="text-fg1 mb-2 text-sm">
+            <i
+              className="bi-arrow-repeat icon-sm mr-2 inline-block animate-spin"
+              aria-hidden="true"
+            />
+            {transcription.stage === 'structuring'
+              ? t('Assigning parts and roles for {{activeName}}…', {
+                  activeName: transcriptionName,
+                })
+              : t('Transcribing {{activeName}}…', {
+                  activeName: transcriptionName,
+                })}
+          </p>
+        )}
         <Button
           variant="primary"
           type="button"
-          disabled={busy}
+          disabled={busy || !!transcription}
           onClick={() => setEditingTranscript(true)}
           className="flex items-center gap-1.5"
         >

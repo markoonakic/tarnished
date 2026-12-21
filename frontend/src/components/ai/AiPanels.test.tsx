@@ -85,6 +85,43 @@ beforeEach(async () => {
 });
 afterEach(cleanup);
 
+// Every extraction button asks first (the same disclosure as the job lead card).
+const confirmExtraction = () =>
+  fireEvent.click(
+    within(screen.getByRole('dialog')).getByRole('button', {
+      name: 'Extract with AI',
+    })
+  );
+
+it('does not start an extraction before the disclosure is confirmed', async () => {
+  latest(null);
+  vi.mocked(analysesApi.create).mockResolvedValue({
+    ...base,
+    state: 'pending',
+    draft: {},
+  });
+  render(
+    <ExtractionReview
+      target={{ application_id: 'app' }}
+      source="Python required"
+    />
+  );
+  await waitFor(() =>
+    expect(
+      screen.getByRole('button', { name: 'Extract with AI' })
+    ).toBeEnabled()
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Extract with AI' }));
+  const dialog = screen.getByRole('dialog');
+  expect(dialog).toHaveTextContent(
+    'Send this posting to the configured AI service?'
+  );
+  expect(analysesApi.create).not.toHaveBeenCalled();
+  expect(analysesApi.run).not.toHaveBeenCalled();
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  expect(analysesApi.run).not.toHaveBeenCalled();
+});
+
 it('reuses an uncertain intent only after an explicit retry', async () => {
   const pending = { ...base, revision: 0, state: 'pending', draft: {} };
   latest(null);
@@ -105,9 +142,11 @@ it('reuses an uncertain intent only after an explicit retry', async () => {
   );
   latest(pending);
   fireEvent.click(screen.getByRole('button', { name: 'Extract with AI' }));
+  confirmExtraction();
   await screen.findByRole('alert');
   expect(analysesApi.run).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole('button', { name: 'Run again' }));
+  confirmExtraction();
   await waitFor(() => expect(analysesApi.run).toHaveBeenCalledTimes(2));
   expect(analysesApi.create).toHaveBeenCalledOnce();
   expect(vi.mocked(analysesApi.run).mock.calls[0][1]).toBe(
@@ -135,6 +174,7 @@ it('does not replay an uncertain request after navigation to another record', as
     ).toBeEnabled()
   );
   fireEvent.click(screen.getByRole('button', { name: 'Extract with AI' }));
+  confirmExtraction();
   await screen.findByRole('alert');
   view.rerender(
     <ExtractionReview
@@ -148,6 +188,7 @@ it('does not replay an uncertain request after navigation to another record', as
     ).toBeEnabled()
   );
   fireEvent.click(screen.getByRole('button', { name: 'Extract with AI' }));
+  confirmExtraction();
   await waitFor(() => expect(analysesApi.create).toHaveBeenCalledTimes(2));
   expect(analysesApi.create).toHaveBeenLastCalledWith(
     'EXTRACTION',

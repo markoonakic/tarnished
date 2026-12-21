@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.3.17] - 2026-12-21
+
+### Fixed
+
+- Every "Extract with AI" and "Run again" button for an extraction now asks first, with the same message as the job lead card ("Send this posting to the configured AI service?"). Before, the buttons in the Profile match and Review extracted data sections started the extraction directly.
+- While a transcription runs, the round page shows its step ("Transcribing …" or "Assigning parts and roles …") also when the transcription panel is closed. "Read transcript" and "Interview feedback" wait until the speakers are assigned, so the transcript no longer opens with every part as "Unknown".
+- When a transcription ends after you closed its panel, the round page loads the new transcript without a manual reload.
+- Profile lists reach the AI as plain text ("Python, PostgreSQL, pytest"), so quotes in profile match and interview preparation no longer show a list literal such as ['Python', 'PostgreSQL']. Saved profile matches and preparations made before this change show as out of date once; run them again.
+
 ## [0.3.16] - 2026-12-21
 
 ### Fixed

@@ -11,6 +11,7 @@ import ResultPill, { type MatchResult } from '@/components/ResultPill';
 import { useJobAnalysis } from '@/hooks/useJobAnalysis';
 import type { AnalysisTarget } from '@/lib/apiAnalyses';
 import AnalysisStatus from './AnalysisStatus';
+import ConfirmExtraction from './ConfirmExtraction';
 
 export default function ProfileMatch({
   target,
@@ -27,6 +28,7 @@ export default function ProfileMatch({
   const controller = useJobAnalysis('PROFILE_MATCH', target, refreshKey);
   const extraction = useJobAnalysis('EXTRACTION', target, refreshKey);
   const [confirming, setConfirming] = useState(false);
+  const [confirmExtract, setConfirmExtract] = useState(false);
   const [saving, setSaving] = useState(false);
   const { analysis, requirements, profile, busy, loading, running } =
     controller;
@@ -82,15 +84,21 @@ export default function ProfileMatch({
             <Button
               type="button"
               disabled={disabled || extraction.busy || extraction.running}
-              onClick={async () => {
-                await extraction.run();
-                onUpdated?.();
-              }}
+              onClick={() => setConfirmExtract(true)}
             >
               {t('ai.extract')}
             </Button>
           )}
         </div>
+      )}
+      {confirmExtract && (
+        <ConfirmExtraction
+          onClose={() => setConfirmExtract(false)}
+          onConfirm={async () => {
+            await extraction.run();
+            onUpdated?.();
+          }}
+        />
       )}
       {!loading && !!requirements.length && !profile.length && (
         <p className="text-muted text-sm">{t('ai.profileFirst')}</p>
