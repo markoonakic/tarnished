@@ -277,6 +277,13 @@ async def inputs(db, row):
     return data, revisions
 
 
+def _plain(value):
+    """Lists read as text ("Python, FastAPI"), not as a Python list literal."""
+    if isinstance(value, list):
+        return ", ".join(_plain(entry) for entry in value)
+    return str(value)
+
+
 def comparison_inputs(record, profile):
     """The same permitted input for live matrices and local archive validation."""
     revisions = {
@@ -306,10 +313,10 @@ def comparison_inputs(record, profile):
                     or field
                 )
                 text = "\n".join(
-                    str(v) for k, v in item.items() if k != "id" and v is not None
+                    _plain(v) for k, v in item.items() if k != "id" and v is not None
                 )
             else:
-                item_id, name, text = field, field, str(item)
+                item_id, name, text = field, field, _plain(item)
             entries.append({"id": item_id, "name": name, "text": text})
     data = {
         "requirements": current_requirements(record),

@@ -16,6 +16,7 @@ import {
 } from '@/lib/apiAnalyses';
 import { apiV030, type Company } from '@/lib/apiV030';
 import AnalysisStatus from './AnalysisStatus';
+import ConfirmExtraction from './ConfirmExtraction';
 
 const ghost =
   'text-fg1 hover:bg-bg2 hover:text-fg0 flex cursor-pointer items-center gap-1.5 rounded bg-transparent px-3 py-1.5 text-sm transition-all duration-200 ease-in-out disabled:opacity-50 focus:ring-2 focus:ring-accent';
@@ -58,6 +59,7 @@ export default function ExtractionReview({
   const [choices, setChoices] = useState<Record<string, ReviewChoice>>({});
   const [editing, setEditing] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [confirmRun, setConfirmRun] = useState(false);
   const [companies, setCompanies] = useState<Company[]>([]);
   const [companiesLoading, setCompaniesLoading] = useState(false);
   const [companiesFailed, setCompaniesFailed] = useState(false);
@@ -209,15 +211,22 @@ export default function ExtractionReview({
     }
   }
   const run = (
-    <Button
-      type="button"
-
-      disabled={disabled || !source}
-      onClick={() => void controller.run()}
-    >
-      <i className="bi-stars mr-1" aria-hidden="true" />
-      {t(analysis ? 'ai.runAgain' : 'ai.extract')}
-    </Button>
+    <>
+      <Button
+        type="button"
+        disabled={disabled || !source}
+        onClick={() => setConfirmRun(true)}
+      >
+        <i className="bi-stars mr-1" aria-hidden="true" />
+        {t(analysis ? 'ai.runAgain' : 'ai.extract')}
+      </Button>
+      {confirmRun && (
+        <ConfirmExtraction
+          onClose={() => setConfirmRun(false)}
+          onConfirm={() => void controller.run()}
+        />
+      )}
+    </>
   );
   if (hideEmpty && !analysis && !controller.error) return null;
   if (analysis?.review_state === 'saved')
