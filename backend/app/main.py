@@ -65,7 +65,7 @@ async def lifespan(app: FastAPI):
         yield
 
 
-app = FastAPI(title="Tarnished API", version="0.3.16", lifespan=lifespan)
+app = FastAPI(title="Tarnished API", version="0.3.17", lifespan=lifespan)
 
 
 @app.exception_handler(StarletteHTTPException)
