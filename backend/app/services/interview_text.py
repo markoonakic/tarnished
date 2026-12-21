@@ -45,10 +45,8 @@ MAX_RESPONSE_BYTES = 100_000
 # Bound the envelope separately; report text keeps its original 100 KB limit.
 MAX_REPORT_ENVELOPE_BYTES = 400_000
 
-# Reports send no output-token limit: reasoning tokens counted against a fixed
-# budget cut answers off. The text, envelope and time limits remain hard caps.
-# Automatic transcript sections still use this Responses budget.
-RESPONSES_MAX_OUTPUT_TOKENS = 12_000
+# AI requests send no output-token limit: reasoning tokens counted against a
+# fixed budget cut answers off. The text, envelope and time limits remain hard caps.
 
 # The same deadline covers reasoning time and the streamed response.
 SECTION_REQUEST_TIMEOUT_SECONDS = 180

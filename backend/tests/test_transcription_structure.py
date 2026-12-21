@@ -227,6 +227,7 @@ async def test_structuring_uses_checked_text_sdk_route(monkeypatch, protocol):
     )
     assert sent == [{"index": i, **s} for i, s in enumerate(speech_segments())]
     assert "tools" not in body or body["tools"] == []
+    assert "max_tokens" not in body and "max_output_tokens" not in body
 
 
 @pytest.mark.parametrize(

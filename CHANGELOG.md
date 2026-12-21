@@ -6,7 +6,7 @@
 
 - Interview feedback now selects evidence by integer key, as the other AI tasks do. The server inserts the original passage. The answer can select only candidate speech, the question only interviewer speech, and the finding needs one job requirement. A model that follows the schema cannot link a wrong passage.
 - When the server rejects an AI answer, it sends one correction request that names the failed rule and where. The second answer goes through the same checks. If it fails again, the job fails as before. The repair is logged as a validation event.
-- Report requests send no output-token limit. Reasoning tokens no longer cut off answers. The byte limits and time limits stay. If the service still stops early, the message tells you to try again or to choose a model with a larger output limit.
+- AI requests (reports and automatic transcript sections) send no output-token limit. Reasoning tokens no longer cut off answers. The byte limits and time limits stay. If the service still stops early, the message tells you to try again or to choose a model with a larger output limit.
 - A provider failure with HTTP 429 or 5xx, a timeout or a connection error is tried up to two more times (after 2 s and 6 s), inside the same time limit. Other 4xx failures are not tried again.
 
 ## [0.3.15] - 2026-12-14

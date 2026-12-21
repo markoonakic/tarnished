@@ -8,7 +8,6 @@ from uuid import UUID, uuid4
 from app.schemas.transcript import TranscriptEdit, TranscriptSegment
 from app.services.interview_text import (
     MAX_RESPONSE_BYTES,
-    RESPONSES_MAX_OUTPUT_TOKENS,
     SECTION_REQUEST_TIMEOUT_SECONDS,
     _openai_client,
     _openai_transport,
@@ -112,7 +111,6 @@ async def structure_transcript(settings, segments, *, session_id: str):
                     model=model,
                     instructions=SYSTEM_PROMPT,
                     input=content,
-                    max_output_tokens=RESPONSES_MAX_OUTPUT_TOKENS,
                     tools=[],
                     store=False,
                     stream=False,
@@ -124,7 +122,6 @@ async def structure_transcript(settings, segments, *, session_id: str):
                         {"role": "system", "content": SYSTEM_PROMPT},
                         {"role": "user", "content": content},
                     ],
-                    max_tokens=4000,
                 )
             )
             async with request as response:
